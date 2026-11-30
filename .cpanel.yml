@@ -1,4 +1,6 @@
 ---
+# ALTERNATIVA à publicação por FTP do GitHub Actions (.github/workflows/deploy.yml): só é usado se
+# configurares o Git Version Control do cPanel (repositório público ou terminal ativado).
 # Instruções de publicação para o cPanel (Git Version Control → "Deploy HEAD Commit").
 # Serve para os dois ambientes, sem mudar nada entre o ramo dev e o ramo main: a pasta da aplicação
 # deduz-se do nome da pasta do repositório no cPanel, tirando o "-repo" do fim.

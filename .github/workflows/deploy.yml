@@ -1,0 +1,76 @@
+# Testa e publica a Teoria Workflow no cPanel (Domínios.pt) por FTP, a cada push.
+#   ramo dev  → ambiente de desenvolvimento
+#   ramo main → ambiente de produção
+# Só publica se os testes passarem. O passo a passo (conta de FTP e segredos) está em INSTALAR-CPANEL.md.
+name: Testes e publicação
+
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+    inputs:
+      simulacao:
+        description: "Só simular: mostra o que seria enviado, sem enviar nada"
+        type: boolean
+        default: false
+
+# Uma publicação de cada vez por ramo; uma nova espera pela que está a correr.
+concurrency:
+  group: publicar-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    name: Testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node --test test/*.test.js
+
+  publicar:
+    name: Publicar (${{ github.ref_name == 'main' && 'produção' || 'desenvolvimento' }})
+    needs: testar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Confirmar que a interface compilada está no repositório
+        run: test -f public/index.html
+
+      - name: Avisar se as dependências mudaram
+        run: |
+          before="${{ github.event.before }}"
+          if [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "$before" 2>/dev/null \
+             && git diff --name-only "$before" "$GITHUB_SHA" | grep -qE '^package(-lock)?\.json$'; then
+            echo "::warning title=Dependências mudaram::O package.json mudou. Depois da publicação, no cPanel (Setup Node.js App), carrega em Run NPM Install e em Restart."
+          fi
+
+      - name: Preparar só os ficheiros que a aplicação precisa
+        run: |
+          mkdir -p deploy/tmp
+          cp -R lib public deploy/
+          cp server.js app.cjs package.json package-lock.json deploy/
+          # O Passenger reinicia a aplicação quando este ficheiro muda.
+          date -u +%Y-%m-%dT%H:%M:%SZ > deploy/tmp/restart.txt
+
+      - name: Enviar por FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ github.ref_name == 'main' && secrets.FTP_USER_PROD || secrets.FTP_USER_DEV }}
+          password: ${{ github.ref_name == 'main' && secrets.FTP_PASS_PROD || secrets.FTP_PASS_DEV }}
+          protocol: ftps
+          port: 21
+          local-dir: ./deploy/
+          server-dir: ./
+          dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.simulacao }}

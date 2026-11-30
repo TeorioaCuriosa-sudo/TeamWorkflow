@@ -17,7 +17,7 @@ Cada ambiente é independente: tem o seu subdomínio, a sua pasta da aplicação
 | Subdomínio | `workflow.teudominio.pt` | `workflow-dev.teudominio.pt` |
 | Pasta da aplicação | `teoria-workflow` | `teoria-workflow-dev` |
 | Pasta dos dados | `teoria-workflow-dados` | `teoria-workflow-dev-dados` |
-| Pasta do repositório (passo 9) | `teoria-workflow-repo` | `teoria-workflow-dev-repo` |
+| Pasta do repositório (só na alternativa do passo 9) | `teoria-workflow-repo` | `teoria-workflow-dev-repo` |
 | Ramo do GitHub | `main` | `dev` |
 | Modelo do `.env` | `env.cpanel.exemplo` | `env.cpanel-dev.exemplo` |
 | Emails | opcionais (passo 7) | nunca (para não avisar colegas por engano) |
@@ -75,28 +75,35 @@ Tudo o que interessa está na pasta dos dados: a base de dados, uma cópia compl
 
 ## 9. Atualizar pelo GitHub (recomendado)
 
-Depois de os dois ambientes estarem a funcionar com o `.zip`, as atualizações seguintes passam a vir do teu repositório do GitHub. O repositório leva um ficheiro `.cpanel.yml` que diz ao cPanel o que copiar para a pasta da aplicação (só o necessário: não toca no `.env`, em `node_modules` nem nos dados) e que reinicia a aplicação no fim. A pasta `public`, com a interface já compilada, tem de estar no repositório (está). O mesmo `.cpanel.yml` serve os dois ambientes: a pasta da aplicação deduz-se do nome da pasta do repositório no cPanel (o nome, sem o `-repo` do fim), por isso os nomes da tabela do passo 1 têm de ser exatamente esses. Se o nome não bater certo, a publicação pára sem apagar nada.
+Depois de os dois ambientes estarem a funcionar com o `.zip`, as atualizações seguintes passam a vir do GitHub, sem abrires o cPanel. O repositório leva um fluxo (`.github/workflows/deploy.yml`) que, a cada push:
 
-Preparação, uma só vez:
+1. corre os testes; se algum falhar, nada é publicado;
+2. prepara só os ficheiros que a aplicação precisa (sem `web/`, `test/` nem ficheiros de Docker);
+3. envia-os por FTP (cifrado) para a pasta do ambiente certo: o ramo `dev` vai para o desenvolvimento e o ramo `main` para a produção;
+4. muda um ficheiro que faz o Passenger reiniciar a aplicação.
 
-1. Confirma que no cPanel existem **Git Version Control** (secção Files) e **Terminal** (secção Advanced). Se faltar o primeiro, usa o `.zip` (passo 10).
-2. Se o repositório é público, salta para o ponto 4. Se é privado, abre o **Terminal** do cPanel e cria uma chave só para este fim: `ssh-keygen -t rsa -b 4096 -f ~/.ssh/github_deploy -N "" -C "cpanel"`. Depois diz ao SSH para a usar com o GitHub: `printf "Host github.com\n  IdentityFile ~/.ssh/github_deploy\n" >> ~/.ssh/config` e `chmod 600 ~/.ssh/config`.
-3. No GitHub, abre o repositório, **Settings → Deploy keys → Add deploy key**, cola o conteúdo de `~/.ssh/github_deploy.pub` (mostra-o com `cat ~/.ssh/github_deploy.pub`) e deixa **Allow write access** desligado. Para testar, corre `ssh -T git@github.com`: deve responder que a autenticação foi feita com sucesso (sem acesso a shell, o que é normal).
-4. Cria o ramo `dev` uma vez, no teu computador: `git switch -c dev` e `git push -u origin dev`. O ramo `main` é a produção.
-5. Em **Git Version Control → Create**, deixa **Clone a Repository** ligado, cola o endereço do repositório (o SSH, `git@github.com:UTILIZADOR/REPOSITORIO.git`, se for privado), escolhe como pasta `teoria-workflow-repo` (fora de `public_html`) e carrega em **Create**. Repete para o desenvolvimento, com a pasta `teoria-workflow-dev-repo`.
-6. No repositório do desenvolvimento, abre **Manage**, escolhe `dev` em **Checked-Out Branch** e carrega em **Update**. O da produção fica em `main`.
+Não toca no `.env`, em `node_modules` nem nos dados. Funciona com repositório público ou privado e não precisa de terminal no cPanel. A pasta `public`, com a interface já compilada, tem de estar no repositório (está).
+
+Preparação, uma só vez por ambiente (começa pelo desenvolvimento):
+
+1. No cPanel, **FTP Accounts**: cria uma conta, por exemplo `deploy-dev` (a produção: `deploy-prod`), com uma palavra-passe forte (guarda-a só para o passo 3). Em **Directory** escreve a pasta da aplicação: `teoria-workflow-dev` (a produção: `teoria-workflow`). Assim a conta só chega a essa pasta. Depois de criada, em **Configure FTP Client** (ou "Manual Settings") vê o nome do servidor FTP e a porta (normalmente 21). O utilizador completo é o que o cPanel mostra, com o `@` e o domínio.
+2. No GitHub, abre o repositório e vai a **Settings → Secrets and variables → Actions → New repository secret**. Cria estes segredos (os dois últimos só quando fizeres a produção):
+   - `FTP_SERVER`: o nome do servidor FTP do passo anterior;
+   - `FTP_USER_DEV` e `FTP_PASS_DEV`: o utilizador completo e a palavra-passe da conta do desenvolvimento;
+   - `FTP_USER_PROD` e `FTP_PASS_PROD`: o mesmo, para a produção.
+3. No teu computador, cria o ramo `dev` uma vez: `git switch -c dev` e `git push -u origin dev`. O ramo `main` é a produção.
+4. Teste sem risco: no GitHub, separador **Actions**, escolhe **Testes e publicação**, carrega em **Run workflow**, escolhe o ramo `dev` e liga **Só simular**. Corre os testes e mostra no registo o que seria enviado, sem enviar nada. Se estiver bem, volta a correr sem ligar essa opção, ou faz um push.
 
 O dia a dia:
 
 1. Trabalhas e fazes commit no ramo `dev`, e push (o commit e o push são teus; eu deixo a pasta do projeto com a interface compilada).
-2. No cPanel, no repositório do **desenvolvimento**: **Manage → Pull or Deploy → Update from Remote** e depois **Deploy HEAD Commit**. A aplicação reinicia sozinha. Experimentas em `workflow-dev.teudominio.pt`.
-3. Quando está bem, passas para a produção: `git switch main`, `git merge dev`, `git push`, e `git switch dev` para voltar a trabalhar.
-4. No cPanel, no repositório da **produção**: **Update from Remote** e **Deploy HEAD Commit**. Pronto, a equipa já tem a versão nova.
-5. Só se o `package.json` tiver mudado (eu aviso): em **Setup Node.js App**, em cada ambiente, **Run NPM Install** e **Restart**.
+2. Em poucos minutos o desenvolvimento está atualizado. O separador **Actions** mostra se passou (visto verde) ou falhou. Experimentas em `workflow-dev.poderdapoupanca.pt`.
+3. Quando está bem, passas para a produção: `git switch main`, `git merge dev`, `git push`, e `git switch dev` para voltar a trabalhar. A produção atualiza-se sozinha. Atenção: qualquer push para `main` publica na produção.
+4. Se o `package.json` mudar, o registo da publicação mostra um aviso amarelo: depois, em **Setup Node.js App** de cada ambiente, carrega em **Run NPM Install** e em **Restart**.
 
-Duas notas. O cPanel não é avisado quando fazes push, por isso o Update from Remote é um passo teu. E não mexas nos ficheiros das pastas dos repositórios dentro do cPanel: se ficarem alteradas, o Deploy recusa-se a correr. Se o Deploy falhar, a página **Manage** mostra a informação da última publicação; diz-me o que aparece.
+Notas. O envio usa FTP cifrado (FTPS) sem verificar a identidade do servidor, o que é habitual em alojamento partilhado; por isso a conta de FTP só deve ter acesso à pasta da aplicação, como no passo 1. Se o envio falhar com erro de ligação ou de certificado, o registo da publicação diz qual; manda-me o texto. Uma mudança que precise de uma nova tabela ou coluna na base de dados aplica-se sozinha quando a aplicação reinicia, em cada ambiente com a sua base de dados. O desenvolvimento serve também para ver isso a acontecer sem risco antes de chegar à produção.
 
-Uma mudança que precisa de uma nova tabela ou coluna na base de dados aplica-se sozinha ao reiniciar, em cada ambiente com a sua base de dados. Por isso o desenvolvimento serve também para ver a mudança a arrancar sem risco antes de chegar à produção.
+Alternativa sem FTP: o **Git Version Control** do cPanel pode ir buscar o repositório, e o `.cpanel.yml` que está no repositório diz-lhe o que copiar (a pasta da aplicação deduz-se do nome da pasta do repositório no cPanel: `teoria-workflow-dev-repo` publica em `teoria-workflow-dev`). Mas só funciona com repositório público ou com acesso terminal ativado, e é preciso carregar em **Update from Remote** e **Deploy HEAD Commit** em cada atualização.
 
 ## 10. Atualizar com o .zip (alternativa)
 
