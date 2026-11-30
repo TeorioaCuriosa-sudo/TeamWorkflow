@@ -104,6 +104,18 @@ A aplicação fica em `127.0.0.1:3000`, só acessível a partir do próprio serv
 
 O guia completo para instalar num Ubuntu Server em casa, com Docker e Cloudflare Tunnel, fica numa fase seguinte.
 
+## Alojamento cPanel (Domínios.pt)
+
+A plataforma também corre no alojamento Linux com cPanel, através de "Setup Node.js App" (Passenger), sem Docker. Precisa de Node.js 22.13 ou mais recente na lista de versões do cPanel. O ficheiro de arranque é `app.cjs` (um pequeno invólucro, porque o Passenger carrega o ficheiro de arranque como CommonJS), as definições vêm de um ficheiro `.env` na pasta da aplicação (modelo em `env.cpanel.exemplo`) e os dados ficam numa pasta própria, fora da aplicação (`DATA_DIR`). O passo a passo está em `INSTALAR-CPANEL.md`; o pacote para enviar para o alojamento faz-se com:
+
+```bash
+zip -r teoria-workflow-cpanel.zip server.js app.cjs package.json package-lock.json lib public env.cpanel.exemplo env.cpanel-dev.exemplo INSTALAR-CPANEL.md
+```
+
+Há dois ambientes, produção (ramo `main`, subdomínio `workflow`) e desenvolvimento (ramo `dev`, subdomínio `workflow-dev`, sem emails), cada um com a sua pasta da aplicação, os seus dados e o seu `.env` (modelos `env.cpanel.exemplo` e `env.cpanel-dev.exemplo`). As atualizações vêm do GitHub: o `.cpanel.yml` na raiz do repositório diz ao cPanel (Git Version Control → Deploy HEAD Commit) o que copiar para a pasta da aplicação e reinicia-a; a pasta da aplicação deduz-se do nome da pasta do repositório no cPanel (`teoria-workflow-repo` publica em `teoria-workflow`, `teoria-workflow-dev-repo` em `teoria-workflow-dev`), por isso a pasta `public/` compilada tem de estar commitada. Fluxo: trabalhar e testar em `dev`, passar a `main` quando estiver bem. O guia explica a preparação.
+
+Em alojamento partilhado o processo pode ser posto a dormir quando ninguém usa a plataforma; a manutenção (renovação do mês, cópias diárias) corre no arranque, por isso não se perde nada. Se as atualizações em direto falharem com frequência, o passo seguinte é um VPS ou o servidor de casa.
+
 ## Emails
 
 Sem `SMTP_HOST` a plataforma funciona na mesma; os avisos ficam só dentro dela. Para ligar o envio, define no `.env` o servidor SMTP do teu fornecedor (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, e `SMTP_SECURE=1` se usar a porta 465) e o remetente (`MAIL_FROM`). Define também `APP_URL`: é o endereço que aparece nas ligações "Abrir na plataforma" dos emails.
@@ -132,6 +144,8 @@ Em **Definições → Email e dados** e no Histórico (só administradores) há 
 
 ## Variáveis de ambiente
 
+Se existir um ficheiro `.env` ao lado do `server.js`, o servidor lê-o ao arrancar (variáveis já definidas no ambiente não são substituídas).
+
 | Variável | Predefinição | Para quê |
 |---|---|---|
 | `APP_URL` | `http://localhost:PORT` | Endereço público; usado nos emails e para marcar o cookie como seguro. |
@@ -143,7 +157,7 @@ Em **Definições → Email e dados** e no Histórico (só administradores) há 
 | `SMTP_SECURE` | vazia | `1` para TLS direto (porta 465). |
 | `SMTP_USER` / `SMTP_PASS` | vazias | Credenciais SMTP. |
 | `MAIL_FROM` | `Teoria Workflow <SMTP_USER>` | Remetente dos emails. |
-| `PORT` | `3000` | Porta HTTP. |
+| `PORT` | `3000` | Porta HTTP (no cPanel é o Passenger que decide; é ignorada). |
 | `DATA_DIR` | `./data` | Onde ficam a base de dados e as cópias. |
 | `APP_TZ` | `Europe/Lisbon` | Fuso horário que decide quando muda o mês. |
 | `EXTRA_HOLIDAYS` | vazia | Feriados locais, `AAAA-MM-DD` separados por vírgulas. |
@@ -158,6 +172,12 @@ Em **Definições → Email e dados** e no Histórico (só administradores) há 
 
 ```
 server.js          servidor HTTP, sessões, sincronização em direto (SSE), manutenção diária, --set-password
+app.cjs            ficheiro de arranque para o cPanel/Passenger (chama start() do server.js)
+lib/dotenv.js      leitura do ficheiro .env
+INSTALAR-CPANEL.md guia de instalação no alojamento cPanel
+.cpanel.yml       publicação automática a partir do GitHub no cPanel
+env.cpanel.exemplo modelo do .env do cPanel (produção)
+env.cpanel-dev.exemplo modelo do .env do cPanel (desenvolvimento, sem emails)
 lib/db.js          esquema SQLite e migrações, renovação mensal
 lib/people.js      contas, funções, estado, palavras-passe, remoção de pessoas
 lib/perms.js       funções e permissões (quem mexe em quê), urgências

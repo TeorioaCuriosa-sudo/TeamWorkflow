@@ -15,6 +15,7 @@ import { createFx } from './lib/notify.js';
 import { createMailer, renderMail } from './lib/mail.js';
 import { pruneNotifications } from './lib/activity.js';
 import { purgeOrphans } from './lib/files.js';
+import { loadDotEnv } from './lib/dotenv.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -413,12 +414,12 @@ async function setPasswordCli(args) {
   }
 }
 
-if (entry) {
-  const i = process.argv.indexOf('--set-password');
-  if (i !== -1) {
-    await setPasswordCli(process.argv.slice(i + 1));
-    process.exit(0);
-  }
+/**
+ * Arranca o servidor a sério (ler o .env, abrir a porta, escrever os avisos de arranque).
+ * O `node server.js` chama isto sozinho; os alojamentos cPanel (Passenger) chamam-no através de `app.cjs`.
+ */
+export function start() {
+  loadDotEnv(path.join(__dirname, '.env'));
   const app = createApp();
   const port = Number(process.env.PORT) || 3000;
   app.server.listen(port, () => {
@@ -441,4 +442,15 @@ if (entry) {
   const stop = () => app.close().then(() => process.exit(0));
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
+  return app;
+}
+
+if (entry) {
+  loadDotEnv(path.join(__dirname, '.env'));
+  const i = process.argv.indexOf('--set-password');
+  if (i !== -1) {
+    await setPasswordCli(process.argv.slice(i + 1));
+    process.exit(0);
+  }
+  start();
 }

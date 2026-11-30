@@ -1,0 +1,19 @@
+---
+# Instruções de publicação para o cPanel (Git Version Control → "Deploy HEAD Commit").
+# Serve para os dois ambientes, sem mudar nada entre o ramo dev e o ramo main: a pasta da aplicação
+# deduz-se do nome da pasta do repositório no cPanel, tirando o "-repo" do fim.
+#   teoria-workflow-repo      → publica em  teoria-workflow       (produção)
+#   teoria-workflow-dev-repo  → publica em  teoria-workflow-dev   (desenvolvimento)
+# Copia só o necessário (sem web/, test/ nem ficheiros de Docker), não toca no .env, em node_modules
+# nem nos dados, e pede ao Passenger que reinicie a aplicação. Se a pasta da aplicação não existir, pára.
+deployment:
+  tasks:
+    - export REPO=$(pwd -P)
+    - export APP=$HOME/$(basename "$REPO" | sed 's/-repo$//')
+    - test "$APP" != "$REPO" || { echo "O nome da pasta do repositorio tem de acabar em -repo"; exit 1; }
+    - test -d "$APP" || { echo "Pasta da aplicacao nao encontrada - $APP"; exit 1; }
+    - /bin/mkdir -p $APP/tmp
+    - /bin/rm -rf $APP/public $APP/lib
+    - /bin/cp -R public lib $APP/
+    - /bin/cp server.js app.cjs package.json package-lock.json $APP/
+    - /bin/touch $APP/tmp/restart.txt
