@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { cap, monthLabel } from '../lib/dates';
 import { chatUnreadTotal } from '../lib/dm';
+import { reportVisible, setBadge } from '../lib/push';
 import type { ViewId } from '../lib/labels';
 import { useData } from '../state/data';
 import { MobileNav } from './MobileNav';
@@ -22,6 +23,25 @@ export function AppShell({ view, children }: { view: ViewId; children: ReactNode
     const unread = chatUnreadTotal(data) + data.unread;
     document.title = `${unread ? `(${unread}) ` : ''}Teoria Workflow · ${section}`;
   }, [view, data.month, data.chat_unread, data.dm, data.unread]);
+
+  // O número no ícone da aplicação (iPhone e Android com a plataforma no ecrã principal) acompanha os avisos por ler.
+  const unreadTotal = chatUnreadTotal(data) + data.unread;
+  useEffect(() => { setBadge(unreadTotal); }, [unreadTotal]);
+
+  // Diz ao servidor quando esta página está à vista: quem a está a ver não recebe notificações push repetidas.
+  useEffect(() => {
+    const tell = () => reportVisible(document.visibilityState === 'visible');
+    const hide = () => reportVisible(false);
+    tell();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') tell(); }, 25_000);
+    document.addEventListener('visibilitychange', tell);
+    window.addEventListener('pagehide', hide);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tell);
+      window.removeEventListener('pagehide', hide);
+    };
+  }, []);
 
   return (
     <div className="flex min-h-dvh bg-canvas">

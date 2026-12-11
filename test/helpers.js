@@ -52,12 +52,13 @@ function client(base, cookie = '') {
  * Arranca uma instância. `admin` já tem sessão iniciada. `people` cria pessoas adicionais (já com a palavra-passe definida
  * por elas) e devolve um cliente para cada uma em `t.users[nome]`.
  */
-export async function setup({ env = {}, people = [], mailer = fakeMailer(), start = '2026-10-15T10:00:00Z', dbFile = ':memory:', loginAdmin = true } = {}) {
+export async function setup({ env = {}, people = [], mailer = fakeMailer(), start = '2026-10-15T10:00:00Z', dbFile = ':memory:', loginAdmin = true, pushLoader } = {}) {
   let current = new Date(start);
   const app = createApp({
     dbFile,
     now: () => current,
     mailer,
+    pushLoader,
     log: silent,
     env: { APP_TZ: 'Europe/Lisbon', ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, APP_URL: 'https://workflow.teoria.pt', PRESENCE_GRACE_MS: '40', ...env },
   });

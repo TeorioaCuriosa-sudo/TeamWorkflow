@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, setApiHandlers } from '../api/client';
 import { live } from '../api/events';
+import { releasePush, syncPush } from '../lib/push';
 import type { Me } from '../api/types';
 import { useToast } from '../ui/Toast';
 
@@ -60,6 +61,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, []);
 
+  // Se este dispositivo já tinha as notificações ativas, confirma-as ao servidor sempre que a plataforma abre.
+  const signedIn = session.status === 'in' && !session.mustChange;
+  useEffect(() => {
+    if (signedIn) void syncPush();
+  }, [signedIn]);
+
   // Se a ligação em direto cair, confirma se a sessão ainda é válida (pode ter sido terminada noutro sítio).
   useEffect(() => {
     if (session.status !== 'in') return;
@@ -83,6 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    await releasePush(); // antes de terminar a sessão, para o servidor ainda saber quem somos
     try { await api('POST', '/api/logout', {}); } catch { /* já estava terminada */ }
     live.close();
     setSession({ status: 'out' });

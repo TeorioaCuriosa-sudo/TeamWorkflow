@@ -34,6 +34,10 @@ export interface Me {
   must_change_password: boolean;
   mail_approvals: boolean;
   mail_updates: boolean;
+  push_approvals: boolean;
+  push_updates: boolean;
+  push_dm: boolean;
+  push_chat: boolean;
   status: PresenceStatus;
   status_text: string;
   status_until: string | null;

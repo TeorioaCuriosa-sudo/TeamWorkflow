@@ -13,7 +13,10 @@ import { hashPassword, verifyPassword, newToken, hashToken, checkPassword } from
 import { getMember, publicMe } from './lib/people.js';
 import { createFx } from './lib/notify.js';
 import { createMailer, renderMail } from './lib/mail.js';
-import { pruneNotifications } from './lib/activity.js';
+import { createPush, createLooking } from './lib/push.js';
+import { pruneNotifications, unreadCount } from './lib/activity.js';
+import { chatUnread } from './lib/chat.js';
+import { directUnread } from './lib/direct.js';
 import { purgeOrphans } from './lib/files.js';
 import { loadDotEnv } from './lib/dotenv.js';
 
@@ -58,6 +61,11 @@ export function createApp(opts = {}) {
   const maxUploadBytes = (Number(env.MAX_UPLOAD_MB) > 0 ? Number(env.MAX_UPLOAD_MB) : 50) * 1048576;
 
   const db = openDb(dbFile);
+  const looking = createLooking(() => clock().getTime());
+  const push = opts.push ?? createPush(db, env, {
+    appUrl, log, loader: opts.pushLoader, hosts: opts.pushHosts,
+    badgeFor: (mid) => unreadCount(db, mid) + chatUnread(db, mid) + directUnread(db, mid),
+  });
   if (env.SEED_DEMO === '1') seedDemo(db, today(), nowIso());
   const boot = bootstrapAdmin(db, env, nowIso());
   const bootstrap = boot;
@@ -209,6 +217,10 @@ export function createApp(opts = {}) {
   // ---------- emails ----------
   const pendingMail = new Set();
   function deliver(fx) {
+    if (fx.pushes.length) {
+      const p = push.dispatch(fx.pushes, { isLooking: looking.isLooking }).finally(() => pendingMail.delete(p));
+      pendingMail.add(p);
+    }
     if (!mailer.enabled) return;
     for (const m of fx.mails) {
       const link = m.task_id ? `${appUrl}/#task/${m.task_id}` : m.meeting_id ? `${appUrl}/#meeting/${m.meeting_id}` : appUrl;
@@ -254,7 +266,7 @@ export function createApp(opts = {}) {
     return { ok: true };
   }, { open: true, silent: true, status: 200 });
 
-  registerRoutes(add, { db, today, nowIso, currentMonth, extraHolidays, mailer, onlineIds, emit, emitTo, sse, uploadsDir, maxUploadBytes });
+  registerRoutes(add, { db, today, nowIso, currentMonth, extraHolidays, mailer, push, looking, onlineIds, emit, emitTo, sse, uploadsDir, maxUploadBytes });
 
   // ---------- pedidos ----------
   function send(res, status, data) {
@@ -382,7 +394,7 @@ export function createApp(opts = {}) {
   }
 
   return {
-    server, db, close, broadcast, currentMonth, maintenance, bootstrap, mailer, appUrl, uploadsDir,
+    server, db, close, broadcast, currentMonth, maintenance, bootstrap, mailer, push, appUrl, uploadsDir,
     flushMail: () => Promise.all([...pendingMail]),
   };
 }
