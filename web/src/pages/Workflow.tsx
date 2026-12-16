@@ -8,7 +8,7 @@ import { ApprovalsPanel } from '../features/board/ApprovalsPanel';
 import type { DropHint } from '../features/board/Column';
 import { useBoardFilters } from '../features/board/filters';
 import { Lane } from '../features/board/Lane';
-import { CardView } from '../features/board/TaskCard';
+import { CardView, parseDragId } from '../features/board/TaskCard';
 import { PresenceStrip } from '../features/people/PresenceStrip';
 import { cx } from '../lib/cx';
 import { addMonths, cap, monthLabel } from '../lib/dates';
@@ -49,7 +49,7 @@ export function WorkflowPage() {
 
   const lanes = useMemo(
     () => data.members
-      .filter((m) => (!m.removed && m.active) || (archived && data.tasks.some((t) => t.member_id === m.id)))
+      .filter((m) => (!m.removed && m.active) || (archived && data.tasks.some((t) => t.assignee_ids.includes(m.id))))
       .filter((m) => !filters.member || m.id === filters.member),
     [data.members, data.tasks, archived, filters.member],
   );
@@ -64,7 +64,7 @@ export function WorkflowPage() {
     const rect = e.active.rect.current.translated;
     if (!el || !rect) return { columnId: colId, beforeId: null };
     const centerY = rect.top + rect.height / 2;
-    const dragged = Number(e.active.id);
+    const dragged = parseDragId(e.active.id).taskId;
     for (const card of el.querySelectorAll<HTMLElement>('[data-task-id]')) {
       const id = Number(card.dataset.taskId);
       if (id === dragged) continue;
@@ -75,7 +75,7 @@ export function WorkflowPage() {
   }
 
   function onDragStart(e: DragStartEvent) {
-    setActiveId(Number(e.active.id));
+    setActiveId(parseDragId(e.active.id).taskId);
     setBusy('drag', true);
   }
   function onDragMove(e: DragMoveEvent) {
@@ -96,22 +96,29 @@ export function WorkflowPage() {
     endDrag();
     if (!target) return;
     const [memberStr, colKey] = target.columnId.split(':');
-    await moveTask(Number(e.active.id), Number(memberStr), colKey as ColumnKey, target.beforeId);
+    const from = parseDragId(e.active.id);
+    await moveTask(from.taskId, from.lane, Number(memberStr), colKey as ColumnKey, target.beforeId);
   }
 
-  async function moveTask(id: number, memberId: number, colKey: ColumnKey, beforeId: number | null) {
+  async function moveTask(id: number, fromLane: number, memberId: number, colKey: ColumnKey, beforeId: number | null) {
     const t = data.tasks.find((x) => x.id === id);
     if (!t) return;
-    // Só o administrador passa tarefas de uma pessoa para outra; os outros só as movem no seu cartão.
-    if (!team.isAdmin && (t.member_id !== team.me.id || memberId !== team.me.id)) return;
-    if (t.member_id === memberId && t.status === colKey && colKey === 'done') return;
+    // Largar na faixa de uma pessoa que já está na tarefa só muda o estado e a posição.
+    const already = t.assignee_ids.includes(memberId);
+    // Só o administrador passa tarefas a outra pessoa; os outros só mexem nas suas, na sua faixa.
+    if (!team.isAdmin && !(already && memberId === team.me.id)) return;
+    if (already && t.status === colKey && colKey === 'done') return;
+    // Passar a outra pessoa: a principal troca de lugar; numa tarefa partilhada, troca-se só a pessoa de onde se arrastou.
+    const swap = !already && fromLane !== t.member_id ? t.assignee_ids.map((x) => (x === fromLane ? memberId : x)) : null;
     const payload = {
-      ...(t.member_id !== memberId ? { member_id: memberId } : {}),
+      ...(!already && !swap ? { member_id: memberId } : {}),
+      ...(swap ? { assignee_ids: swap } : {}),
       status: colKey,
       ...(colKey !== 'done' ? (beforeId ? { before_id: beforeId } : { to_end: true }) : {}),
     };
     const before = beforeId ? data.tasks.find((x) => x.id === beforeId) : undefined;
-    patchTask(id, { member_id: memberId, status: colKey, position: before ? before.position - 0.5 : Date.now() });
+    const assignee_ids = already ? t.assignee_ids : swap ?? [memberId, ...t.assignee_ids.filter((x) => x !== t.member_id)];
+    patchTask(id, { member_id: already ? t.member_id : swap ? t.member_id : memberId, assignee_ids, status: colKey, position: before ? before.position - 0.5 : Date.now() });
     await mutate(() => patch(`/api/tasks/${id}`, payload));
     const m = team.member(memberId);
     if (m && absenceNow(data, memberId)) toast.show(`${m.name} está ausente hoje.`);

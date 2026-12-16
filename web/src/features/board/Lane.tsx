@@ -1,7 +1,7 @@
-import { Plus } from 'lucide-react';
+import { Building2, Home, Plus } from 'lucide-react';
 import type { Member } from '../../api/types';
 import { cx } from '../../lib/cx';
-import { COLUMNS } from '../../lib/labels';
+import { COLUMNS, PLACE_LABEL } from '../../lib/labels';
 import { personState, STATUS_DOT } from '../../lib/people';
 import { useData, useTeam } from '../../state/data';
 import { useDialogs } from '../../state/dialogs';
@@ -24,13 +24,29 @@ export function StatusPill({ member }: { member: Member }) {
   );
 }
 
+/** Onde a pessoa trabalha hoje (remoto ou escritório), se o tiver marcado. */
+export function PlacePill({ memberId }: { memberId: number }) {
+  const { data } = useData();
+  const place = data.workplaces.find((w) => w.member_id === memberId && w.date === data.today)?.place;
+  // Quem já tem o estado "Remoto" à vista não precisa de o ver repetido.
+  if (!place || (place === 'remote' && data.members.find((m) => m.id === memberId)?.status === 'remote')) return null;
+  const Icon = place === 'remote' ? Home : Building2;
+  return (
+    <span title={`Hoje: ${PLACE_LABEL[place]}`} className="inline-flex items-center gap-1.5 rounded-full bg-surface-3 px-2.5 py-0.5 text-xs text-ink-2">
+      <Icon aria-hidden className="size-3" />
+      {PLACE_LABEL[place]}
+    </span>
+  );
+}
+
 /** A faixa de uma pessoa: cabeçalho com progresso e as três colunas. */
 export function Lane({ member, filters, hint }: { member: Member; filters: BoardFilters; hint: DropHint | null }) {
   const { data } = useData();
   const team = useTeam();
   const { openNewTask } = useDialogs();
   const requesting = !team.isAdmin && member.id !== team.me.id;
-  const mine = data.tasks.filter((t) => t.member_id === member.id);
+  // Uma tarefa partilhada aparece na faixa de cada uma das suas pessoas.
+  const mine = data.tasks.filter((t) => t.assignee_ids.includes(member.id));
   const done = mine.filter((t) => t.status === 'done').length;
   const visible = mine.filter(filters.passes);
 
@@ -45,6 +61,7 @@ export function Lane({ member, filters, hint }: { member: Member; filters: Board
           </div>
         </div>
         {!data.archived && <StatusPill member={member} />}
+        {!data.archived && <PlacePill memberId={member.id} />}
         <div className="ml-auto flex items-center gap-4">
           <Progress value={done} max={mine.length} className="hidden w-40 sm:block" />
           {!data.archived && (

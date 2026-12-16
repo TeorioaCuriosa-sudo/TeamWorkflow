@@ -63,7 +63,7 @@ Teste da parte "em direto": abre a plataforma em dois browsers com contas difere
 
 ## 7. Emails (só na produção, opcional)
 
-Os emails são avisos que chegam à caixa de correio de cada pessoa (pedidos de aprovação e respostas, e, se a pessoa quiser, atualizações das tarefas e reuniões). Cada pessoa recebe-os no email com que tem conta na plataforma: **não é preciso criar nada no cPanel por cada pessoa**. A única conta de email que se cria no cPanel é a que **envia**, `workflow@poderdapoupanca.pt`.
+Os emails são avisos que chegam à caixa de correio de cada pessoa (pedidos de aprovação e respostas, e, se a pessoa quiser, atualizações das tarefas e convites e lembretes de reuniões). Cada pessoa recebe-os no email com que tem conta na plataforma: **não é preciso criar nada no cPanel por cada pessoa**. A única conta de email que se cria no cPanel é a que **envia**, `workflow@poderdapoupanca.pt`.
 
 1. No cPanel, **Email Accounts → Create**: `workflow@poderdapoupanca.pt`, com uma palavra-passe forte (guarda-a só para o passo 3; não a escrevas em mensagens nem no GitHub).
 2. Em **Email Deliverability**, procura `poderdapoupanca.pt`: deve estar com visto verde (SPF e DKIM). Se disser "Repair" ou "Manage", carrega e aceita a reparação que o cPanel propõe. Sem isto, os emails podem ir parar ao lixo de quem os recebe.
@@ -86,7 +86,7 @@ O ambiente de desenvolvimento fica sem SMTP de propósito: sem `SMTP_HOST` a pla
 
 ## 8. Notificações no telemóvel e no computador
 
-São os avisos que aparecem no ecrã do telemóvel ou do computador, mesmo com a plataforma fechada: pedidos de aprovação e de tarefa, atualizações de tarefas e reuniões, mensagens privadas e (se a pessoa quiser) o chat da equipa. Funcionam no iPhone, no Android e no computador, e **não precisam de nenhuma conta nem serviço pago**: o servidor gera sozinho as chaves que o identificam perante a Apple, a Google e a Mozilla e guarda-as na base de dados do ambiente.
+São os avisos que aparecem no ecrã do telemóvel ou do computador, mesmo com a plataforma fechada: pedidos de aprovação e de tarefa, atualizações de tarefas, reuniões e lembretes, mensagens privadas e (se a pessoa quiser) o chat da equipa. Funcionam no iPhone, no Android e no computador, e **não precisam de nenhuma conta nem serviço pago**: o servidor gera sozinho as chaves que o identificam perante a Apple, a Google e a Mozilla e guarda-as na base de dados do ambiente.
 
 Do lado do alojamento só há uma coisa a fazer: **Run NPM Install** e **Restart** na aplicação (passo 4), para instalar o `web-push`. Se esquecer, o botão de ativar no perfil avisa que o servidor ainda não tem as notificações instaladas. O resto faz-se na plataforma, em cada dispositivo:
 
@@ -148,3 +148,18 @@ Envia o novo `.zip` para a pasta da aplicação, apaga antes a pasta `public` an
 ## O que convém saber deste tipo de alojamento
 
 O cPanel pode pôr a aplicação a dormir quando ninguém a usa e acordá-la ao primeiro acesso; a manutenção diária e a renovação do mês correm no arranque, por isso não se perde nada. É um alojamento partilhado, com limites de processos e de memória, e dois ambientes ocupam o dobro: para três pessoas chega bem, mas se as atualizações em direto falharem muitas vezes, ou os acessos ficarem lentos, o passo seguinte é um VPS ou o servidor de casa (o guia do Docker está no README).
+
+## 9. Lembretes das reuniões, eventos e estados (remoto ou escritório)
+
+Esta versão acrescenta uma migração da base de dados (versão 8): corre sozinha no primeiro arranque, por isso basta **Restart** na aplicação (e **Run NPM Install** se o `package.json` mudou). A aplicação já guarda uma cópia diária da base de dados, mas, como em qualquer migração, convém garantir que a cópia de hoje existe antes de reiniciar. As aprovações pendentes passam a ser vistas por quem pediu a tarefa e pelos comandantes.
+
+Cada reunião lembra os participantes **um dia antes** (email, sino e computador) e **15 minutos antes** (sino e computador, sem email). Para mudar estas horas, ou desligar um dos lembretes com `0`, acrescenta ao `.env` (os modelos já trazem estas linhas):
+
+```
+MEETING_REMINDER_EARLY_H=24
+MEETING_REMINDER_MIN=15
+```
+
+O lembrete de um dia antes só sai por email na produção (o desenvolvimento não tem SMTP). O aviso no computador só chega a quem tiver carregado em **Ativar neste dispositivo** no perfil. Cada pessoa liga ou desliga, no perfil, os emails de reuniões e os avisos de reuniões no computador. Os eventos e os estados remoto/escritório não precisam de configuração.
+
+O som dos avisos com a plataforma aberta não precisa de configuração: cada pessoa liga ou desliga no perfil, em "Som neste dispositivo". O som da janelinha com a plataforma fechada é o do sistema (Windows, Android ou iPhone) e não se muda a partir da plataforma.

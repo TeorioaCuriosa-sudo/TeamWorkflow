@@ -1,6 +1,6 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { Check, Clock, CornerDownRight, FileText, HandHelping, MessageSquare, Paperclip, Play, Repeat, Undo2 } from 'lucide-react';
+import { Check, Clock, CornerDownRight, FileText, HandHelping, MessageSquare, Paperclip, Play, Repeat, Undo2, Users } from 'lucide-react';
 import { patch } from '../../api/client';
 import type { Task, TaskStatus } from '../../api/types';
 import { cx } from '../../lib/cx';
@@ -13,7 +13,9 @@ function ApprovalBadge({ task }: { task: Task }) {
   const team = useTeam();
   const a = task.approval;
   if (!a) return null;
-  const who = team.nameOf(a.approver_id);
+  // Com vários a quem responder, diz-se o primeiro e quantos mais.
+  const ids = a.approver_ids?.length ? a.approver_ids : [a.approver_id];
+  const who = ids.length > 1 ? `${team.nameOf(ids[0])} e mais ${ids.length - 1}` : team.nameOf(ids[0]);
   if (a.status === 'pending') return <Badge tone="warn" icon={<Clock className="size-3" />}>À espera de {who}</Badge>;
   if (a.status === 'approved') return <Badge tone="success" icon={<Check className="size-3" />}>Aprovada</Badge>;
   if (a.status === 'rejected') return <Badge tone="danger">Rejeitada</Badge>;
@@ -29,10 +31,17 @@ function Meta({ icon, children, title, className }: { icon: ReactNode; children?
   );
 }
 
-/** Cartão que se pode arrastar. */
-export function TaskCard({ task, readOnly }: { task: Task; readOnly: boolean }) {
-  const drag = useDraggable({ id: task.id, disabled: readOnly });
-  return <CardView task={task} readOnly={readOnly} drag={drag} />;
+/** Identificador do que se arrasta: a tarefa e a faixa onde está (uma tarefa partilhada aparece em várias faixas ao mesmo tempo). */
+export const dragId = (taskId: number, lane: number) => `${taskId}@${lane}`;
+export const parseDragId = (id: string | number) => {
+  const [task, lane] = String(id).split('@');
+  return { taskId: Number(task), lane: Number(lane) };
+};
+
+/** Cartão que se pode arrastar. `lane` é a pessoa em cuja faixa o cartão está a aparecer. */
+export function TaskCard({ task, lane, readOnly }: { task: Task; lane: number; readOnly: boolean }) {
+  const drag = useDraggable({ id: dragId(task.id, lane), disabled: readOnly });
+  return <CardView task={task} lane={lane} readOnly={readOnly} drag={drag} />;
 }
 
 type DragApi = ReturnType<typeof useDraggable>;
@@ -41,7 +50,7 @@ type DragApi = ReturnType<typeof useDraggable>;
  * O desenho do cartão. É separado de TaskCard porque o cartão "fantasma" que acompanha o rato
  * ao arrastar (overlay) usa o mesmo desenho, mas não pode registar-se como arrastável outra vez.
  */
-export function CardView({ task: t, readOnly, drag, overlay }: { task: Task; readOnly: boolean; drag?: DragApi; overlay?: boolean }) {
+export function CardView({ task: t, lane, readOnly, drag, overlay }: { task: Task; lane?: number; readOnly: boolean; drag?: DragApi; overlay?: boolean }) {
   const { data, mutate, patchTask } = useData();
   const team = useTeam();
   const { openTask } = useDialogs();
@@ -73,7 +82,9 @@ export function CardView({ task: t, readOnly, drag, overlay }: { task: Task; rea
   };
 
   // Em Pendentes, mostra quem pediu a tarefa (se não foi a própria pessoa).
-  const requestedBy = t.status === 'todo' && t.requested_by && t.requested_by !== t.member_id ? team.nameOf(t.requested_by) : null;
+  const requestedBy = t.status === 'todo' && t.requested_by && !t.assignee_ids.includes(t.requested_by) ? team.nameOf(t.requested_by) : null;
+  // Numa tarefa partilhada, diz com quem (as outras pessoas, além de quem tem o cartão à frente).
+  const others = t.assignee_ids.filter((id) => id !== (lane ?? t.member_id));
   const comment = t.last_comment ? `${team.nameOf(t.last_comment.member_id)}: ${t.last_comment.text}` : 'Atualizações';
 
   return (
@@ -110,9 +121,14 @@ export function CardView({ task: t, readOnly, drag, overlay }: { task: Task; rea
 
       <p className={cx('text-[13.5px] leading-snug font-medium break-words', t.status === 'done' ? 'text-ink-2' : 'text-ink')}>{t.title}</p>
 
-      {(t.urgency !== 'normal' || requestedBy) && (
+      {(t.urgency !== 'normal' || requestedBy || others.length > 0) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <UrgencyBadge urgency={t.urgency} />
+          {others.length > 0 && (
+            <Badge icon={<Users aria-hidden className="size-3" />} className="max-w-full">
+              <span className="truncate" title={`Também: ${others.map((id) => team.nameOf(id)).join(', ')}`}>Com {others.map((id) => team.nameOf(id)).join(', ')}</span>
+            </Badge>
+          )}
           {requestedBy && (
             <Badge icon={<HandHelping aria-hidden className="size-3" />} className="max-w-full" >
               <span className="truncate">Pedido por {requestedBy}</span>

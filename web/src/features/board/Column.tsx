@@ -65,7 +65,7 @@ export function Column({ member, columnKey, tasks, readOnly, filtered, defaults,
         {items.map((t) => (
           <div key={t.id} className="grid gap-2">
             {showLine(t.id) && <DropLine />}
-            <TaskCard task={t} readOnly={readOnly || !(team.isAdmin || t.member_id === team.me.id)} />
+            <TaskCard task={t} lane={member.id} readOnly={readOnly || !(team.isAdmin || t.assignee_ids.includes(team.me.id))} />
           </div>
         ))}
         {showLine(null) && <DropLine />}

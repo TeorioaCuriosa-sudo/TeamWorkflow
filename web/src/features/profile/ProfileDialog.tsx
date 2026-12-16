@@ -2,12 +2,13 @@
 
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, KeyRound, LogOut, Send, Smartphone } from 'lucide-react';
+import { Bell, BellOff, KeyRound, LogOut, Send, Smartphone, Volume2 } from 'lucide-react';
 import { errorMessage, patch, post } from '../../api/client';
 import type { PresenceStatus } from '../../api/types';
 import { STATUS_KEYS, STATUS_LABEL } from '../../lib/labels';
 import { disablePush, enablePush, getPushState, sendTestPush } from '../../lib/push';
 import type { PushState } from '../../lib/push';
+import { chime, soundPref } from '../../lib/sound';
 import { useData } from '../../state/data';
 import { useSession } from '../../state/session';
 import { Button } from '../../ui/Button';
@@ -50,8 +51,10 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
   const [until, setUntil] = useState(hasUntil ? 'keep' : 'none');
   const [mailApprovals, setMailApprovals] = useState(me.mail_approvals);
   const [mailUpdates, setMailUpdates] = useState(me.mail_updates);
+  const [mailMeetings, setMailMeetings] = useState(me.mail_meetings);
   const [pushApprovals, setPushApprovals] = useState(me.push_approvals);
   const [pushUpdates, setPushUpdates] = useState(me.push_updates);
+  const [pushMeetings, setPushMeetings] = useState(me.push_meetings);
   const [pushDm, setPushDm] = useState(me.push_dm);
   const [pushChat, setPushChat] = useState(me.push_chat);
   const [error, setError] = useState('');
@@ -70,8 +73,10 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
         status_until: status === 'available' ? null : untilFrom(until, me.status_until),
         mail_approvals: mailApprovals,
         mail_updates: mailUpdates,
+        mail_meetings: mailMeetings,
         push_approvals: pushApprovals,
         push_updates: pushUpdates,
+        push_meetings: pushMeetings,
         push_dm: pushDm,
         push_chat: pushChat,
       });
@@ -136,7 +141,14 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
             label="Atualizações das minhas tarefas"
             hint="Comentários, mudanças de estado e tarefas novas."
           />
-          <p className="text-xs text-ink-3 sm:col-span-2">Dentro da plataforma recebes sempre os avisos, no sino do cabeçalho.</p>
+          <Switch
+            className="sm:col-span-2"
+            checked={mailMeetings}
+            onChange={setMailMeetings}
+            label="Convites e lembretes de reuniões"
+            hint="Um email ao ser convidado e um lembrete um dia antes."
+          />
+          <p className="text-xs text-ink-3 sm:col-span-2">Dentro da plataforma recebes sempre os avisos, no sino do cabeçalho. As atualizações de tarefas que pediste a outras pessoas só aparecem no sino.</p>
 
           <h3 className="mt-2 text-sm font-semibold text-ink sm:col-span-2">Notificações no telemóvel e no computador</h3>
           <PushDevice />
@@ -145,8 +157,15 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
             className="sm:col-span-2"
             checked={pushUpdates}
             onChange={setPushUpdates}
-            label="Atualizações de tarefas e reuniões"
-            hint="Comentários, mudanças de estado, tarefas novas e convites."
+            label="Atualizações de tarefas"
+            hint="Comentários, mudanças de estado e tarefas novas."
+          />
+          <Switch
+            className="sm:col-span-2"
+            checked={pushMeetings}
+            onChange={setPushMeetings}
+            label="Reuniões e lembretes"
+            hint="Convites, alterações e os lembretes (um dia antes e 15 minutos antes), mesmo com a plataforma aberta."
           />
           <Switch
             className="sm:col-span-2"
@@ -162,13 +181,49 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
             label="Chat da equipa"
             hint="Um aviso por cada mensagem. Pode ser frequente."
           />
-          <p className="text-xs text-ink-3 sm:col-span-2">Não recebes notificações enquanto tens a plataforma aberta e à vista. Carrega em Guardar para aplicar as opções.</p>
+          <p className="text-xs text-ink-3 sm:col-span-2">Não recebes notificações enquanto tens a plataforma aberta e à vista (os lembretes de reuniões chegam sempre). Carrega em Guardar para aplicar as opções.</p>
+
+          <h3 className="mt-2 text-sm font-semibold text-ink sm:col-span-2">Som neste dispositivo</h3>
+          <SoundSetting />
           <div className="sm:col-span-2"><FormError>{error}</FormError></div>
         </form>
 
         <PasswordForm />
       </div>
     </Modal>
+  );
+}
+
+/** O toque que se ouve quando chega um aviso (ou uma mensagem privada) com a plataforma aberta. Aplica-se logo e vale só neste dispositivo. */
+function SoundSetting() {
+  const [on, setOn] = useState(soundPref.get());
+  const [blocked, setBlocked] = useState(false);
+
+  function change(next: boolean) {
+    setOn(next);
+    soundPref.set(next);
+  }
+
+  return (
+    <div className="grid gap-2 sm:col-span-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <Switch
+          className="min-w-0 flex-1"
+          checked={on}
+          onChange={change}
+          label="Tocar um som quando chega um aviso"
+          hint="Avisos do sino e mensagens privadas, com a plataforma aberta. Com ela fechada, o som é o da janelinha do sistema."
+        />
+        <Button
+          size="sm"
+          icon={<Volume2 className="size-3.5" />}
+          onClick={() => setBlocked(!chime(true))}
+        >
+          Ouvir
+        </Button>
+      </div>
+      {blocked && <p className="text-xs text-ink-3">O browser ainda não deixou tocar. Carrega outra vez em “Ouvir” e confirma que o som do computador está ligado.</p>}
+    </div>
   );
 }
 

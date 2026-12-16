@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api, setApiHandlers } from '../api/client';
 import { live } from '../api/events';
 import { releasePush, syncPush } from '../lib/push';
+import { armSound } from '../lib/sound';
 import type { Me } from '../api/types';
 import { useToast } from '../ui/Toast';
 
@@ -64,7 +65,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Se este dispositivo já tinha as notificações ativas, confirma-as ao servidor sempre que a plataforma abre.
   const signedIn = session.status === 'in' && !session.mustChange;
   useEffect(() => {
-    if (signedIn) void syncPush();
+    if (signedIn) {
+      void syncPush();
+      armSound();
+    }
   }, [signedIn]);
 
   // Se a ligação em direto cair, confirma se a sessão ainda é válida (pode ter sido terminada noutro sítio).

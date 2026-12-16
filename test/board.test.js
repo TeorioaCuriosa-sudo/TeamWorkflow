@@ -159,9 +159,9 @@ test('pessoa fora do quadro não gera recorrentes; tem de ficar uma pessoa visí
   assert.equal((await t.call('PATCH', '/api/members/1', { active: false })).status, 400);
 });
 
-test('ausências: criar, validar intervalo, editar e apagar (qualquer pessoa)', async () => {
+test('ausências: criar, validar intervalo, editar e apagar', async () => {
   const t = await team();
-  const ok = await t.users.Ana.call('POST', '/api/absences', { member_id: 3, start_date: '2026-10-20', end_date: '2026-10-24', type: 'ferias' });
+  const ok = await t.users.Ana.call('POST', '/api/absences', { member_id: t.ids.Ana, start_date: '2026-10-20', end_date: '2026-10-24', type: 'ferias' });
   assert.equal(ok.status, 201);
   assert.equal((await t.call('POST', '/api/absences', { member_id: 1, start_date: '2026-10-24', end_date: '2026-10-20' })).status, 400);
   assert.equal((await t.call('POST', '/api/absences', { member_id: 1, start_date: '2026-10-20', end_date: '2026-10-24', type: 'x' })).status, 400);

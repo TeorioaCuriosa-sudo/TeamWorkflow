@@ -7,6 +7,7 @@ import { del, errorMessage, get, post } from '../api/client';
 import { live } from '../api/events';
 import type { ChatMessage } from '../api/types';
 import { withMessage, withoutUnread } from '../lib/dm';
+import { chimeForNotice } from '../lib/sound';
 import { useToast } from '../ui/Toast';
 import { useData } from './data';
 
@@ -96,6 +97,7 @@ export function DmProvider({ children }: { children: ReactNode }) {
     const watching = viewing.current === peer && !document.hidden;
     patchState((s) => ({ ...s, dm: withMessage(s.dm, peer, msg, mine ? 'keep' : watching ? 'clear' : 'add') }));
     if (!mine && viewing.current === peer) markRead(peer);
+    if (!mine && !watching) chimeForNotice();
   }, [markRead, meId, patchState, update]);
 
   // Voltámos ao separador com a conversa à vista: o que chegou entretanto conta como lido.

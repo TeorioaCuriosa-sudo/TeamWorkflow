@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { del, errorMessage, patch, post } from '../../api/client';
 import type { Absence, AbsenceType } from '../../api/types';
+import { canEditAbsence } from '../../lib/calendar';
 import { workdaysBetween } from '../../lib/dates';
 import { ABSENCE_TYPES } from '../../lib/labels';
 import { plural } from '../../lib/text';
@@ -27,7 +28,9 @@ export function AbsenceDialog({ absence, onClose }: { absence: Absence | null; o
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const people = team.people.filter((m) => m.active || m.id === absence?.member_id);
+  // Cada um só mexe nas suas ausências (os administradores mexem em todas). As dos outros só se veem.
+  const canEdit = isNew || canEditAbsence(data.me, absence);
+  const people = team.people.filter((m) => (team.isAdmin ? m.active : m.id === data.me.id) || m.id === absence?.member_id);
   const days = from && to && to >= from ? workdaysBetween(from, to, data.extraHolidays) : null;
 
   function changeFrom(value: string) {
@@ -60,37 +63,44 @@ export function AbsenceDialog({ absence, onClose }: { absence: Absence | null; o
 
   return (
     <Modal
-      title={isNew ? 'Registar ausência' : 'Editar ausência'}
+      title={isNew ? 'Registar ausência' : canEdit ? 'Editar ausência' : `Ausência de ${team.nameOf(absence.member_id)}`}
       onClose={onClose}
-      onSubmit={submit}
+      onSubmit={canEdit ? submit : undefined}
       footer={
-        <>
-          {!isNew && <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => void remove()}>Apagar</Button>}
-          <span className="flex-1" />
-          <Button onClick={onClose}>Cancelar</Button>
-          <Button type="submit" variant="primary" loading={busy}>{isNew ? 'Registar' : 'Guardar'}</Button>
-        </>
+        canEdit ? (
+          <>
+            {!isNew && <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => void remove()}>Apagar</Button>}
+            <span className="flex-1" />
+            <Button onClick={onClose}>Cancelar</Button>
+            <Button type="submit" variant="primary" loading={busy}>{isNew ? 'Registar' : 'Guardar'}</Button>
+          </>
+        ) : (
+          <>
+            <span className="flex-1" />
+            <Button onClick={onClose}>Fechar</Button>
+          </>
+        )
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Pessoa">
-          <Select value={who} onChange={(e) => setWho(Number(e.target.value))}>
+          <Select value={who} onChange={(e) => setWho(Number(e.target.value))} disabled={!canEdit || (!team.isAdmin && people.length < 2)}>
             {people.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </Select>
         </Field>
         <Field label="Tipo">
-          <Select value={type} onChange={(e) => setType(e.target.value as AbsenceType)}>
+          <Select value={type} onChange={(e) => setType(e.target.value as AbsenceType)} disabled={!canEdit}>
             {(Object.keys(ABSENCE_TYPES) as AbsenceType[]).map((k) => <option key={k} value={k}>{ABSENCE_TYPES[k]}</option>)}
           </Select>
         </Field>
         <Field label="Primeiro dia">
-          <Input type="date" required value={from} onChange={(e) => changeFrom(e.target.value)} />
+          <Input type="date" required value={from} onChange={(e) => changeFrom(e.target.value)} disabled={!canEdit} />
         </Field>
         <Field label="Último dia">
-          <Input type="date" required min={from} value={to} onChange={(e) => setTo(e.target.value)} />
+          <Input type="date" required min={from} value={to} onChange={(e) => setTo(e.target.value)} disabled={!canEdit} />
         </Field>
         <Field label="Nota" className="sm:col-span-2">
-          <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Opcional" />
+          <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder={canEdit ? 'Opcional' : ''} disabled={!canEdit} />
         </Field>
         {days !== null && (
           <p className="text-[13px] text-ink-3 sm:col-span-2">{plural(days, 'dia útil', 'dias úteis')} (sem fins de semana nem feriados nacionais)</p>

@@ -10,8 +10,8 @@ import type { Me, Task } from '../api/types';
  */
 export type TaskAccess = 'full' | 'requester' | 'view';
 
-export function taskAccess(task: Pick<Task, 'member_id' | 'requested_by' | 'status'>, me: Pick<Me, 'id' | 'role'>): TaskAccess {
-  if (me.role === 'admin' || task.member_id === me.id) return 'full';
+export function taskAccess(task: Pick<Task, 'member_id' | 'assignee_ids' | 'requested_by' | 'status'>, me: Pick<Me, 'id' | 'role'>): TaskAccess {
+  if (me.role === 'admin' || task.member_id === me.id || task.assignee_ids.includes(me.id)) return 'full';
   if (task.requested_by === me.id && task.status === 'todo') return 'requester';
   return 'view';
 }

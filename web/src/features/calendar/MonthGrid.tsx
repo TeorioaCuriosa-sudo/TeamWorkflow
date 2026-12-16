@@ -1,4 +1,6 @@
-import type { Absence, Meeting } from '../../api/types';
+import { Building2, Home } from 'lucide-react';
+import type { Absence, CalendarEvent, Meeting } from '../../api/types';
+import { eventsOn, placesOn } from '../../lib/calendar';
 import { cx, vars } from '../../lib/cx';
 import { daysInMonth, holidayName, longDayLabel, pad, weekday } from '../../lib/dates';
 import { ABSENCE_TYPES } from '../../lib/labels';
@@ -10,12 +12,13 @@ const HEAD = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 const SHOWN = 3;
 
 /** O mês em grelha: reuniões e ausências em cada dia. Em ecrãs pequenos, pontos; o dia escolhido mostra o detalhe por baixo. */
-export function MonthGrid({ month, selected, onSelect, onOpenMeeting, onOpenAbsence }: {
+export function MonthGrid({ month, selected, onSelect, onOpenMeeting, onOpenAbsence, onOpenEvent }: {
   month: string;
   selected: string;
   onSelect: (date: string) => void;
   onOpenMeeting: (m: Meeting) => void;
   onOpenAbsence: (a: Absence) => void;
+  onOpenEvent: (e: CalendarEvent) => void;
 }) {
   const { data } = useData();
   const team = useTeam();
@@ -37,11 +40,16 @@ export function MonthGrid({ month, selected, onSelect, onOpenMeeting, onOpenAbse
           const holiday = holidayName(date, data.extraHolidays);
           const meetings = data.meetings.filter((m) => m.date === date).sort(byTime);
           const away = data.absences.filter((a) => a.start_date <= date && a.end_date >= date);
-          const total = meetings.length + away.length;
+          const events = eventsOn(data.events, date);
+          const places = [...placesOn(data, date).values()];
+          const office = places.filter((p) => p === 'office').length;
+          const remote = places.length - office;
+          const total = events.length + meetings.length + away.length;
           const isSelected = date === selected;
           const label = [
             longDayLabel(date),
             holiday,
+            events.length ? plural(events.length, 'evento', 'eventos') : null,
             meetings.length ? plural(meetings.length, 'reunião', 'reuniões') : null,
             away.length ? plural(away.length, 'ausência', 'ausências') : null,
           ].filter(Boolean).join(', ');
@@ -71,9 +79,34 @@ export function MonthGrid({ month, selected, onSelect, onOpenMeeting, onOpenAbse
                 {day}
               </button>
 
+              {(office > 0 || remote > 0) && (
+                <span
+                  className="pointer-events-none absolute top-1.5 right-1.5 hidden items-center gap-1.5 text-[10px] text-ink-3 sm:flex"
+                  title={`${office} no escritório, ${remote} em remoto`}
+                >
+                  {office > 0 && <span className="num inline-flex items-center gap-0.5"><Building2 className="size-3" aria-hidden />{office}</span>}
+                  {remote > 0 && <span className="num inline-flex items-center gap-0.5"><Home className="size-3" aria-hidden />{remote}</span>}
+                </span>
+              )}
+
               <div className="relative z-10 hidden gap-1 sm:grid">
-                {[...meetings.map((m) => ({ kind: 'm' as const, m })), ...away.map((a) => ({ kind: 'a' as const, a }))].slice(0, SHOWN).map((it) =>
-                  it.kind === 'm' ? (
+                {[
+                  ...events.map((e) => ({ kind: 'e' as const, e })),
+                  ...meetings.map((m) => ({ kind: 'm' as const, m })),
+                  ...away.map((a) => ({ kind: 'a' as const, a })),
+                ].slice(0, SHOWN).map((it) =>
+                  it.kind === 'e' ? (
+                    <button
+                      key={`e${it.e.id}`}
+                      type="button"
+                      onClick={() => onOpenEvent(it.e)}
+                      title={`Evento: ${it.e.title}`}
+                      className="flex w-full items-center gap-1 truncate rounded-md bg-accent-soft px-1.5 py-0.5 text-left text-[11px] font-medium text-accent transition-[filter] hover:brightness-95"
+                    >
+                      {it.e.start_time && <span className="num shrink-0">{it.e.start_time}</span>}
+                      <span className="truncate">{it.e.title}</span>
+                    </button>
+                  ) : it.kind === 'm' ? (
                     <button
                       key={`m${it.m.id}`}
                       type="button"
@@ -102,6 +135,7 @@ export function MonthGrid({ month, selected, onSelect, onOpenMeeting, onOpenAbse
 
               {total > 0 && (
                 <span aria-hidden className="flex gap-0.5 px-0.5 sm:hidden">
+                  {events.slice(0, 3).map((e) => <span key={`v${e.id}`} className="size-1.5 rounded-full bg-accent" />)}
                   {meetings.slice(0, 3).map((m) => <span key={`d${m.id}`} className="size-1.5 rounded-full bg-info" />)}
                   {away.slice(0, 3).map((a) => <span key={`e${a.id}`} className="size-1.5 rounded-full bg-ink-3" />)}
                 </span>

@@ -34,8 +34,12 @@ export interface Me {
   must_change_password: boolean;
   mail_approvals: boolean;
   mail_updates: boolean;
+  /** Convites e lembretes de reuniões por email. */
+  mail_meetings: boolean;
   push_approvals: boolean;
   push_updates: boolean;
+  /** Convites e lembretes de reuniões como aviso no computador. */
+  push_meetings: boolean;
   push_dm: boolean;
   push_chat: boolean;
   status: PresenceStatus;
@@ -71,7 +75,10 @@ export interface Approval {
   id: number;
   task_id?: number;
   status: ApprovalStatus;
+  /** Quem aprova em primeiro lugar (as outras pessoas estão em `approver_ids`). */
   approver_id: number;
+  /** Todas as pessoas que podem responder: quem pediu a tarefa, os comandantes e, se escolhida, mais uma pessoa. */
+  approver_ids: number[];
   requested_by: number;
   request_note: string;
   response_note: string;
@@ -81,7 +88,10 @@ export interface Approval {
 
 export interface Task {
   id: number;
+  /** A pessoa principal: a faixa onde o cartão nasceu. */
   member_id: number;
+  /** Todas as pessoas da tarefa, a principal primeiro. O cartão aparece na faixa de cada uma. */
+  assignee_ids: number[];
   title: string;
   notes: string;
   kind: TaskKind;
@@ -137,6 +147,27 @@ export interface Meeting {
   created_by: number | null;
   created_at: string;
   attendee_ids: number[];
+}
+
+/** Um evento da equipa (um ou mais dias; as horas são opcionais). */
+export interface CalendarEvent {
+  id: number;
+  title: string;
+  start_date: string;
+  end_date: string;
+  start_time: string;
+  end_time: string;
+  notes: string;
+  created_by: number | null;
+  created_at: string;
+}
+
+/** Onde uma pessoa trabalha num dia. */
+export type Place = 'remote' | 'office';
+export interface Workplace {
+  member_id: number;
+  date: string;
+  place: Place;
 }
 
 /** A quem pertence um ficheiro anexado. */
@@ -198,6 +229,9 @@ export interface AppState {
   tasks: Task[];
   absences: Absence[];
   meetings: Meeting[];
+  events: CalendarEvent[];
+  /** Remoto ou escritório, por pessoa e dia (de há dois meses para a frente). */
+  workplaces: Workplace[];
   /** Ficheiros de projetos, tópicos e modelos (os das tarefas vêm com a tarefa). */
   files: Attachment[];
   templates: TaskTemplate[];

@@ -12,6 +12,9 @@ import { FormError } from '../../ui/misc';
 import { useToast } from '../../ui/Toast';
 import { DecisionDialog } from './DecisionDialog';
 
+/** Todas as pessoas a quem o pedido foi feito (pedidos antigos só têm uma). */
+const approversOf = (a: { approver_id: number; approver_ids?: number[] }) => (a.approver_ids?.length ? a.approver_ids : [a.approver_id]);
+
 const LABEL: Record<ApprovalStatus, string> = { pending: 'À espera', approved: 'Aprovada', rejected: 'Rejeitada', cancelled: 'Cancelado' };
 const TONE = { pending: 'warn', approved: 'success', rejected: 'danger', cancelled: 'neutral' } as const;
 
@@ -39,16 +42,20 @@ export function ApprovalSection({ task, detail, readOnly, canRequest, reload }: 
   const history = approvals.filter((a) => a.status !== 'pending');
   const me = team.me;
 
-  const options = team.people.filter((m) => (m.active || m.role === 'admin') && m.id !== me.id);
-  const chosen = approver === '' ? options[0]?.id : approver;
+  // O pedido vai a quem pediu a tarefa e a todos os comandantes (menos a mim); posso juntar mais uma pessoa.
+  const defaults = [
+    ...(task.requested_by && task.requested_by !== me.id ? [task.requested_by] : []),
+    ...team.people.filter((m) => m.role === 'comandante' && m.id !== me.id && m.id !== task.requested_by).map((m) => m.id),
+  ];
+  const options = team.people.filter((m) => (m.active || m.role === 'admin') && m.id !== me.id && !defaults.includes(m.id));
+  const recipients = defaults.length ? defaults.map((id) => team.nameOf(id)).join(', ') : 'administradores';
 
   async function request(e: React.FormEvent) {
     e.preventDefault();
-    if (!chosen) return;
     setError('');
     setBusy(true);
     try {
-      await post(`/api/tasks/${task.id}/approval`, { approver_id: chosen, note });
+      await post(`/api/tasks/${task.id}/approval`, { ...(approver !== '' ? { approver_id: approver } : {}), note });
       setNote('');
       toast.success('Pedido enviado. A pessoa foi avisada.');
       await reload();
@@ -81,7 +88,7 @@ export function ApprovalSection({ task, detail, readOnly, canRequest, reload }: 
         <div className="grid gap-2.5 rounded-xl border border-warn/30 bg-warn-soft/60 p-3.5">
           <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-ink">
             <Clock className="size-4 text-warn" aria-hidden />
-            <b className="font-semibold">À espera de {team.nameOf(pending.approver_id)}</b>
+            <b className="font-semibold">À espera de {approversOf(pending).map((id) => team.nameOf(id)).join(', ')}</b>
             <span className="text-ink-3">· pedido por {team.nameOf(pending.requested_by)} {timeAgo(pending.created_at)}</span>
           </p>
           {pending.request_note && <p className="text-[13px] text-ink-2">“{pending.request_note}”</p>}
@@ -89,7 +96,7 @@ export function ApprovalSection({ task, detail, readOnly, canRequest, reload }: 
             <div className="flex flex-wrap gap-2">
               {(pending.requested_by === me.id || team.isAdmin) && <Button size="sm" onClick={() => void cancel(pending.id)}>Cancelar pedido</Button>}
               <span className="flex-1" />
-              {(pending.approver_id === me.id || team.isAdmin) && (
+              {(approversOf(pending).includes(me.id) || team.isAdmin) && (
                 <>
                   <Button size="sm" variant="danger" icon={<X className="size-4" />} onClick={() => setDeciding('rejected')}>Rejeitar</Button>
                   <Button size="sm" variant="success" icon={<Check className="size-4" />} onClick={() => setDeciding('approved')}>Aprovar</Button>
@@ -99,11 +106,16 @@ export function ApprovalSection({ task, detail, readOnly, canRequest, reload }: 
           )}
         </div>
       ) : !readOnly && canRequest ? (
-        options.length ? (
+        defaults.length || options.length ? (
           <form onSubmit={request} className="grid gap-2 rounded-xl border border-line bg-surface-2 p-3">
+            <p className="text-[13px] text-ink-2">
+              {defaults.length > 0 ? 'O pedido vai a ' : 'O pedido vai aos '}<b className="font-semibold text-ink">{recipients}</b>
+              {defaults.length > 0 && <span className="text-ink-3"> (quem pediu a tarefa e os comandantes). Basta uma resposta para o fechar.</span>}
+            </p>
             <div className="flex flex-wrap items-end gap-2">
-              <Field label="Pedir aprovação a" className="min-w-40 flex-1">
-                <Select value={chosen ?? ''} onChange={(e) => setApprover(Number(e.target.value))} className="bg-surface">
+              <Field label="Juntar mais uma pessoa (opcional)" className="min-w-40 flex-1">
+                <Select value={approver} onChange={(e) => setApprover(e.target.value === '' ? '' : Number(e.target.value))} className="bg-surface">
+                  <option value="">Ninguém</option>
                   {options.map((m) => <option key={m.id} value={m.id}>{m.name}{m.role !== 'member' ? ` (${ROLE_LABEL[m.role]})` : ''}</option>)}
                 </Select>
               </Field>
@@ -124,7 +136,7 @@ export function ApprovalSection({ task, detail, readOnly, canRequest, reload }: 
           {[...history].reverse().map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
               <Badge tone={TONE[a.status]}>{LABEL[a.status]}</Badge>
-              <span>{team.nameOf(a.approver_id)}</span>
+              <span>{approversOf(a).map((id) => team.nameOf(id)).join(', ')}</span>
               {a.response_note && <span className="text-ink-3">— “{a.response_note}”</span>}
               <span className="text-ink-3">· {timeAgo(a.decided_at ?? a.created_at)}</span>
             </li>

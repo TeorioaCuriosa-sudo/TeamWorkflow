@@ -25,6 +25,9 @@ const store = {
   set: (on: boolean) => { try { if (on) localStorage.setItem(FLAG, '1'); else localStorage.removeItem(FLAG); } catch { /* sem armazenamento */ } },
 };
 
+/** Este dispositivo tem as notificações do sistema ativas? */
+export const pushEnabledHere = (): boolean => store.get();
+
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () =>
   window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;

@@ -1,8 +1,11 @@
 // Textos e pequenas regras que várias partes da interface partilham.
 
-import type { AbsenceType, PresenceStatus, Role, TaskStatus, Urgency } from '../api/types';
+import type { AbsenceType, Place, PresenceStatus, Role, TaskStatus, Urgency } from '../api/types';
 
 export const ABSENCE_TYPES: Record<AbsenceType, string> = { ferias: 'Férias', ausencia: 'Ausência', formacao: 'Formação' };
+
+/** Onde se trabalha em cada dia (o "estado" do calendário). */
+export const PLACE_LABEL: Record<Place, string> = { remote: 'Remoto', office: 'Escritório' };
 
 export const STATUS_LABEL: Record<PresenceStatus, string> = {
   available: 'Disponível', busy: 'Ocupado', meeting: 'Em reunião', remote: 'Remoto', break: 'Em pausa',

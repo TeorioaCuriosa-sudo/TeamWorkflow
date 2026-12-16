@@ -4,6 +4,7 @@ import { errorMessage, get, post } from '../api/client';
 import type { Notification } from '../api/types';
 import { cx } from '../lib/cx';
 import { timeAgo } from '../lib/dates';
+import { chimeForNotice } from '../lib/sound';
 import { useData, useTeam } from '../state/data';
 import { useDialogs } from '../state/dialogs';
 import { Avatar } from '../ui/Avatar';
@@ -42,6 +43,7 @@ export function NotificationsBell() {
     const before = previousUnread.current;
     previousUnread.current = data.unread;
     if (data.unread <= before) return;
+    chimeForNotice();
     void (async () => {
       const r = await load();
       const latest = r?.items.find((i) => !i.read_at);

@@ -7,12 +7,16 @@ import { TASK_STATUS, URGENCY_KEYS, URGENCY_LABEL } from '../../lib/labels';
 import { useData, useTeam } from '../../state/data';
 import { Field, FieldGroup, Input, Select, Switch, Textarea } from '../../ui/Fields';
 import { FormError } from '../../ui/misc';
+import { PeoplePicker } from './PeoplePicker';
 import { ProjectPicker, TopicPicker } from './TagPickers';
 
 export interface TaskPayload {
   title: string;
   notes: string;
+  /** A pessoa principal (a faixa onde o cartão nasce). */
   member_id: number;
+  /** Todas as pessoas da tarefa, a principal primeiro. */
+  assignee_ids: number[];
   status?: TaskStatus;
   kind?: TaskKind;
   due: string | null;
@@ -43,7 +47,7 @@ export function TaskForm({ formId, task, memberId, access, onSubmit }: TaskFormP
 
   const [title, setTitle] = useState(task?.title ?? '');
   const [notes, setNotes] = useState(task?.notes ?? '');
-  const [who, setWho] = useState(task?.member_id ?? memberId);
+  const [people, setPeople] = useState<number[]>(task?.assignee_ids ?? [memberId]);
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? 'todo');
   const [kind, setKind] = useState<TaskKind>(task?.kind ?? 'flex');
   const [due, setDue] = useState(task?.due ?? '');
@@ -58,12 +62,14 @@ export function TaskForm({ formId, task, memberId, access, onSubmit }: TaskFormP
   const serverStatus = task?.status;
   useEffect(() => { if (serverStatus) setStatus(serverStatus); }, [serverStatus]);
 
-  const people = data.members.filter((m) => !m.removed && (m.active || m.id === task?.member_id) || m.id === task?.member_id);
+  const candidates = data.members.filter((m) => !m.removed && (m.active || (task?.assignee_ids ?? []).includes(m.id)));
+  // A pessoa principal mantém-se enquanto estiver na lista; senão passa a ser a primeira.
+  const who = people.includes(task?.member_id ?? memberId) ? (task?.member_id ?? memberId) : people[0]!;
   // Numa tarefa nova para outra pessoa, ou ao corrigir um pedido meu, o que se cria é um pedido.
-  const requestMode = access === 'requester' || (isNew && !team.isAdmin && who !== team.me.id);
+  const requestMode = access === 'requester' || (isNew && !team.isAdmin && !people.includes(team.me.id));
   const whoName = team.nameOf(who);
-  // Quem tem a tarefa só a passa a outra pessoa se for administrador.
-  const whoLocked = readOnly || (!isNew && access === 'full' && !team.isAdmin);
+  // Quem não é administrador junta pessoas, mas só tira a si próprio (a não ser que esteja só a corrigir um pedido seu).
+  const locked = !isNew && access === 'full' && !team.isAdmin ? (task?.assignee_ids ?? []).filter((id) => id !== team.me.id) : [];
   const showStatusKind = !requestMode;
 
   async function submit(e: FormEvent) {
@@ -72,7 +78,7 @@ export function TaskForm({ formId, task, memberId, access, onSubmit }: TaskFormP
     if (!title.trim()) { setError('O título é obrigatório.'); return; }
     try {
       await onSubmit({
-        title, notes, member_id: who, due: due || null, urgency, project_id: project, topic_ids: topics,
+        title, notes, member_id: who, assignee_ids: [who, ...people.filter((id) => id !== who)], due: due || null, urgency, project_id: project, topic_ids: topics,
         ...(showStatusKind ? { status, kind } : {}),
         ...(isNew ? (showStatusKind ? { repeat: kind === 'monthly' && repeat } : {}) : showStatusKind ? { apply_to_recurring: applyRecurring } : {}),
       });
@@ -89,11 +95,16 @@ export function TaskForm({ formId, task, memberId, access, onSubmit }: TaskFormP
       <Field label="Notas" className="sm:col-span-2">
         <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} disabled={readOnly} placeholder="Detalhes, links, o que falta fazer…" />
       </Field>
-      <Field label={requestMode ? 'Pedir a' : 'Pessoa'}>
-        <Select value={who} onChange={(e) => setWho(Number(e.target.value))} disabled={whoLocked}>
-          {people.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-        </Select>
-      </Field>
+      <FieldGroup label={requestMode ? 'Pedir a' : people.length > 1 ? 'Pessoas (a tarefa é de todas)' : 'Pessoas'} className="sm:col-span-2">
+        <PeoplePicker
+          people={candidates.filter((m) => !(requestMode && access === 'requester' && m.id === team.me.id))}
+          value={people}
+          onChange={setPeople}
+          locked={locked}
+          disabled={readOnly}
+        />
+        {!readOnly && !requestMode && <p className="mt-1.5 text-xs text-ink-3">Escolhe mais do que uma pessoa se trabalharem juntas: o cartão aparece na faixa de cada uma, com o mesmo estado.</p>}
+      </FieldGroup>
       <Field label="Urgência">
         <Select value={urgency} onChange={(e) => setUrgency(e.target.value as Urgency)} disabled={readOnly}>
           {URGENCY_KEYS.map((k) => <option key={k} value={k}>{URGENCY_LABEL[k]}</option>)}
@@ -119,7 +130,7 @@ export function TaskForm({ formId, task, memberId, access, onSubmit }: TaskFormP
       </Field>
       {requestMode && (
         <p className="text-[13px] leading-relaxed text-ink-3 sm:col-span-2">
-          Fica em Pendentes de {whoName}, que decide o que fazer. Podes corrigir ou retirar o pedido até {whoName} lhe pegar.
+          Fica em Pendentes de {people.length > 1 ? 'cada uma das pessoas' : whoName}, que decide{people.length > 1 ? 'm' : ''} o que fazer. Podes corrigir ou retirar o pedido até alguém lhe pegar.
         </p>
       )}
       <FieldGroup label="Projeto" className="sm:col-span-2">

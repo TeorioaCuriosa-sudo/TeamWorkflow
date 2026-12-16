@@ -54,7 +54,7 @@ export function TaskDialog({ taskId, onClose }: { taskId: number; onClose: () =>
   async function remove() {
     if (!task) return;
     const ask = asRequester
-      ? { title: 'Retirar o pedido?', message: `“${task.title}” deixa de aparecer em Pendentes de ${team.nameOf(task.member_id)}.`, confirmLabel: 'Retirar pedido' }
+      ? { title: 'Retirar o pedido?', message: `“${task.title}” deixa de aparecer em Pendentes de ${task.assignee_ids.map((id) => team.nameOf(id)).join(' e ')}.`, confirmLabel: 'Retirar pedido' }
       : { title: 'Apagar tarefa?', message: `“${task.title}” vai ser apagada para todos. Não dá para desfazer.`, confirmLabel: 'Apagar' };
     if (!(await confirm({ ...ask, tone: 'danger' }))) return;
     onClose();
@@ -64,7 +64,7 @@ export function TaskDialog({ taskId, onClose }: { taskId: number; onClose: () =>
   const meta = [
     `Criada em ${dateLabel(task.created_at)}`,
     task.origin_month !== task.month && `Transitada de ${monthLabel(task.origin_month)}`,
-    task.requested_by && task.requested_by !== task.member_id && `Pedida por ${team.nameOf(task.requested_by)}`,
+    task.requested_by && !task.assignee_ids.includes(task.requested_by) && `Pedida por ${team.nameOf(task.requested_by)}`,
     task.recurring_id && 'Tarefa recorrente (volta todos os meses)',
     task.done_at && `Concluída em ${dateLabel(task.done_at)}`,
   ].filter(Boolean).join(' · ');
@@ -93,7 +93,7 @@ export function TaskDialog({ taskId, onClose }: { taskId: number; onClose: () =>
               <Paperclip className="size-4 text-ink-3" aria-hidden />
               Ficheiros
             </h3>
-            <Attachments owner="task" ownerId={task.id} files={detail?.files ?? []} readOnly={archived} manage={task.member_id === team.me.id} hint="Documentos, imagens ou vídeos desta tarefa." />
+            <Attachments owner="task" ownerId={task.id} files={detail?.files ?? []} readOnly={archived} manage={task.assignee_ids.includes(team.me.id)} hint="Documentos, imagens ou vídeos desta tarefa." />
           </section>
           <ActivitySection
             task={task}

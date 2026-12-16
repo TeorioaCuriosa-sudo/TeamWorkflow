@@ -18,6 +18,8 @@ import { pruneNotifications, unreadCount } from './lib/activity.js';
 import { chatUnread } from './lib/chat.js';
 import { directUnread } from './lib/direct.js';
 import { purgeOrphans } from './lib/files.js';
+import { sendMeetingReminders, DEFAULT_REMINDERS } from './lib/meetings.js';
+import { pruneWorkplaces } from './lib/calendar.js';
 import { loadDotEnv } from './lib/dotenv.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -50,6 +52,12 @@ export function createApp(opts = {}) {
   const appUrl = (env.APP_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/+$/, '');
   const mailer = opts.mailer ?? createMailer(env);
   const graceMs = Number(env.PRESENCE_GRACE_MS ?? 6000); // recarregar a página não deve piscar "offline"
+  // Lembretes das reuniões: um com antecedência (horas antes, por omissão 24) e outro mesmo antes de começar (minutos, por omissão 15). 0 desliga.
+  const num = (v, fallback) => (v === undefined || v === '' ? fallback : Math.max(0, Number(v) || 0));
+  const reminders = {
+    earlyHours: num(env.MEETING_REMINDER_EARLY_H, DEFAULT_REMINDERS.earlyHours),
+    minutes: num(env.MEETING_REMINDER_MIN, DEFAULT_REMINDERS.minutes),
+  };
 
   // ---------- tempo ----------
   const today = () => todayIn(tz, clock());
@@ -137,6 +145,24 @@ export function createApp(opts = {}) {
     return month;
   }
 
+  // ---------- emails ----------
+  const pendingMail = new Set();
+  function deliver(fx) {
+    if (fx.pushes.length) {
+      const p = push.dispatch(fx.pushes, { isLooking: looking.isLooking }).finally(() => pendingMail.delete(p));
+      pendingMail.add(p);
+    }
+    if (!mailer.enabled) return;
+    for (const m of fx.mails) {
+      const link = m.task_id ? `${appUrl}/#task/${m.task_id}` : m.meeting_id ? `${appUrl}/#meeting/${m.meeting_id}` : appUrl;
+      const { text, html } = renderMail({ name: m.name, subject: m.subject, lines: m.lines, link, cta: m.cta });
+      const p = mailer.send({ to: m.to, subject: `[Teoria Workflow] ${m.subject}`, text, html })
+        .then((r) => { if (!r.ok) log.warn(`Email para ${m.to} falhou: ${r.error}`); })
+        .finally(() => pendingMail.delete(p));
+      pendingMail.add(p);
+    }
+  }
+
   // Cópia de segurança diária (SQLite VACUUM INTO: consistente mesmo com a app a escrever).
   const backupDir = dbFile === ':memory:' ? null : path.join(path.dirname(dbFile), 'backups');
   const keepBackups = Number(env.BACKUP_KEEP) || 30;
@@ -156,7 +182,14 @@ export function createApp(opts = {}) {
       db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowIso());
       pruneNotifications(db, nowIso());
       purgeOrphans(db, uploadsDir);
+      pruneWorkplaces(db, today());
     } catch (e) { log.error('Erro na limpeza:', e); }
+    try {
+      // Lembretes das reuniões: email, sino e aviso no computador, mesmo a quem tem a plataforma aberta.
+      const fx = createFx(db, nowIso());
+      const sent = sendMeetingReminders(db, { nowIso: nowIso(), tz, reminders, fx });
+      if (sent) { deliver(fx); broadcast('server'); }
+    } catch (e) { log.error('Erro nos lembretes das reuniões:', e); }
   };
   maintenance();
   const ticker = setInterval(maintenance, 60_000);
@@ -214,24 +247,6 @@ export function createApp(opts = {}) {
     if (a.n > limit) throw new HttpError(429, 'Demasiadas tentativas. Tenta novamente dentro de alguns minutos.');
   }
 
-  // ---------- emails ----------
-  const pendingMail = new Set();
-  function deliver(fx) {
-    if (fx.pushes.length) {
-      const p = push.dispatch(fx.pushes, { isLooking: looking.isLooking }).finally(() => pendingMail.delete(p));
-      pendingMail.add(p);
-    }
-    if (!mailer.enabled) return;
-    for (const m of fx.mails) {
-      const link = m.task_id ? `${appUrl}/#task/${m.task_id}` : m.meeting_id ? `${appUrl}/#meeting/${m.meeting_id}` : appUrl;
-      const { text, html } = renderMail({ name: m.name, subject: m.subject, lines: m.lines, link, cta: m.cta });
-      const p = mailer.send({ to: m.to, subject: `[Teoria Workflow] ${m.subject}`, text, html })
-        .then((r) => { if (!r.ok) log.warn(`Email para ${m.to} falhou: ${r.error}`); })
-        .finally(() => pendingMail.delete(p));
-      pendingMail.add(p);
-    }
-  }
-
   // ---------- rotas ----------
   const routes = [];
   const add = (method, pattern, handler, { open = false, silent = false, status = null, raw = false } = {}) => {
@@ -266,7 +281,7 @@ export function createApp(opts = {}) {
     return { ok: true };
   }, { open: true, silent: true, status: 200 });
 
-  registerRoutes(add, { db, today, nowIso, currentMonth, extraHolidays, mailer, push, looking, onlineIds, emit, emitTo, sse, uploadsDir, maxUploadBytes });
+  registerRoutes(add, { db, today, nowIso, currentMonth, extraHolidays, mailer, push, looking, onlineIds, emit, emitTo, sse, uploadsDir, maxUploadBytes, tz, reminders });
 
   // ---------- pedidos ----------
   function send(res, status, data) {

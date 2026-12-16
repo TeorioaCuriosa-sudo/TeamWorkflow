@@ -156,7 +156,7 @@ function MeetingForm({ existing, date: initialDate, onClose }: { existing: Meeti
   return (
     <Modal
       title={existing ? 'Reunião' : 'Marcar reunião'}
-      subtitle={existing ? `Marcada por ${team.nameOf(existing.created_by)}` : 'Os participantes recebem um aviso.'}
+      subtitle={existing ? `Marcada por ${team.nameOf(existing.created_by)}` : 'Os participantes recebem o convite por email e lembretes um dia antes e 15 minutos antes.'}
       onClose={onClose}
       onSubmit={submit}
       footer={

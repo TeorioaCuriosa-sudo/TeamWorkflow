@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { Building2, Home } from 'lucide-react';
 import type { Absence, AbsenceType } from '../../api/types';
 import { cx, vars } from '../../lib/cx';
 import { daysInMonth, dayLabel, holidayName, pad, rangeLabel, WEEKDAYS_SHORT, weekday } from '../../lib/dates';
-import { ABSENCE_TYPES } from '../../lib/labels';
+import { ABSENCE_TYPES, PLACE_LABEL } from '../../lib/labels';
 import { useData } from '../../state/data';
 
 /** Nomes escritos por extenso (e não montados com `bar-${tipo}`) para o Tailwind os encontrar e gerar. */
@@ -26,6 +27,8 @@ export function Timeline({ month, onEdit }: { month: string; onEdit: (a: Absence
     (m) => !m.removed && (m.active || data.absences.some((a) => a.member_id === m.id && a.start_date <= last && a.end_date >= first)),
   );
   const dates = Array.from({ length: n }, (_, i) => `${month}-${pad(i + 1)}`);
+  // Onde cada pessoa trabalha em cada dia (remoto ou escritório).
+  const places = useMemo(() => new Map(data.workplaces.map((w) => [`${w.member_id}:${w.date}`, w.place])), [data.workplaces]);
 
   // Em ecrãs estreitos, abre já perto do dia de hoje.
   useEffect(() => {
@@ -72,17 +75,22 @@ export function Timeline({ month, onEdit }: { month: string; onEdit: (a: Absence
             </div>,
             ...dates.map((date, i) => {
               const wd = weekday(date);
+              const place = places.get(`${m.id}:${date}`);
               return (
                 <div
                   key={`${m.id}-${date}`}
                   style={{ gridRow: row, gridColumn: i + 2 }}
+                  title={place ? `${m.name}: ${PLACE_LABEL[place]}` : undefined}
                   className={cx(
-                    'h-12 border-b border-l border-line',
+                    'grid h-12 place-items-center border-b border-l border-line',
                     (wd === 0 || wd === 6) && 'bg-surface-3/70',
                     holidayName(date, extra) && 'bg-danger-soft/70',
                     date === data.today && 'bg-info-soft/60',
                   )}
-                />
+                >
+                  {place === 'office' && <Building2 aria-label={`${m.name}: ${PLACE_LABEL.office}`} className="size-3.5 text-ink-3" />}
+                  {place === 'remote' && <Home aria-label={`${m.name}: ${PLACE_LABEL.remote}`} className="size-3.5 text-info" />}
+                </div>
               );
             }),
             ...data.absences
@@ -122,6 +130,8 @@ export function Timeline({ month, onEdit }: { month: string; onEdit: (a: Absence
 export function Legend() {
   return (
     <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line px-4 py-3 text-xs text-ink-2">
+      <li className="flex items-center gap-2"><Building2 aria-hidden className="size-3.5 text-ink-3" />Escritório</li>
+      <li className="flex items-center gap-2"><Home aria-hidden className="size-3.5 text-info" />Remoto</li>
       <li className="flex items-center gap-2"><span className="h-3 w-5 rounded-sm bg-ink-3" />Férias</li>
       <li className="flex items-center gap-2"><span className="h-3 w-5 rounded-sm bg-[repeating-linear-gradient(135deg,var(--ink-3)_0_5px,var(--line-strong)_5px_10px)]" />Ausência</li>
       <li className="flex items-center gap-2"><span className="h-3 w-5 rounded-sm shadow-[inset_0_0_0_2px_var(--ink-3)]" />Formação</li>

@@ -313,16 +313,16 @@ test('um erro no envio de push nunca estraga a ação que o originou', async () 
   assert.equal((await t.admin.call('GET', '/api/state')).status, 200);
 });
 
-test('base de dados antiga (esquema 6) migra para o 7 sem perder nada', async () => {
+test('base de dados nova tem o esquema atual e as colunas dos avisos push', async () => {
   const db = openDb(':memory:');
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 7);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, MIGRATIONS.length);
   const cols = db.prepare(`PRAGMA table_info(members)`).all().map((c) => c.name);
   for (const c of ['push_approvals', 'push_updates', 'push_dm', 'push_chat']) assert.ok(cols.includes(c), c);
   assert.ok(db.prepare(`SELECT name FROM sqlite_master WHERE name = 'push_subscriptions'`).get());
   db.close();
 });
 
-test('uma base de dados real do esquema 6 sobe para o 7 e mantém as pessoas', () => {
+test('uma base de dados real do esquema 6 sobe para o atual e mantém as pessoas', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-v6-'));
   const file = path.join(dir, 'antiga.db');
   const old = new DatabaseSync(file);
@@ -332,7 +332,7 @@ test('uma base de dados real do esquema 6 sobe para o 7 e mantém as pessoas', (
   old.close();
 
   const db = openDb(file);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 7);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, MIGRATIONS.length);
   const rita = db.prepare(`SELECT name, push_approvals, push_updates, push_dm, push_chat FROM members WHERE email = 'rita@teoria.pt'`).get();
   assert.deepEqual({ ...rita }, { name: 'Rita', push_approvals: 1, push_updates: 1, push_dm: 1, push_chat: 0 });
   db.close();

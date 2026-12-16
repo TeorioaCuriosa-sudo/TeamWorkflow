@@ -115,10 +115,10 @@ test('avisos: convite, alteração, retirada e cancelamento chegam aos participa
 
 test('emails: só vão para quem os pediu, com a data, a hora e o link', async () => {
   const t = await team();
-  await t.users.Bruno.call('PATCH', '/api/me', { mail_updates: true });
+  await t.users.Diogo.call('PATCH', '/api/me', { mail_meetings: false });
   await t.users.Carla.call('POST', '/api/meetings', meeting({ title: 'Cliente', link: 'https://teams.microsoft.com/l/meetup-join/abc', attendee_ids: [t.ids.Bruno, t.ids.Diogo] }));
   await new Promise((r) => setTimeout(r, 50));
-  assert.equal(t.mailer.sent.length, 1, 'o Diogo não pediu emails de atualizações');
+  assert.equal(t.mailer.sent.length, 1, 'o Diogo desligou os emails de reuniões');
   const mail = t.mailer.sent[0];
   assert.equal(mail.to, 'bruno@teoria.pt');
   assert.match(mail.subject, /Reunião: Cliente/);
